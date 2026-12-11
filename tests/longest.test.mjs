@@ -4,9 +4,11 @@ import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
-import { countLines } from '../main.ts';
+const require = createRequire(import.meta.url);
+const { countLines } = require('../main.ts');
 
 const REPO = join(import.meta.dirname, '..');
 const MAIN = join(REPO, 'main.ts');
@@ -170,4 +172,29 @@ test('no input file: non-zero exit and a message on stderr', () => {
   });
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /input/i);
+});
+
+test('fuzz: 20,000 random buffers agree with the reference', () => {
+  let s = 0x9e3779b9;
+  const rnd = () => {
+    s ^= s << 13;
+    s >>>= 0;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    s >>>= 0;
+    return s;
+  };
+  const alphabet = [65, 66, 67, 68, 13, 32, 0, 0xff];
+  for (let i = 0; i < 20000; i++) {
+    const len = rnd() % 401;
+    const p = 0.02 + (rnd() % 49) / 100;
+    const buf = Buffer.allocUnsafe(len);
+    for (let k = 0; k < len; k++) {
+      buf[k] = rnd() / 4294967296 < p ? 10 : alphabet[rnd() % alphabet.length];
+    }
+    const got = countLines(buf);
+    const want = reference(buf);
+    assert.equal(got[0], want[0], `case ${i} length: ${JSON.stringify(buf.toString('latin1'))}`);
+    assert.equal(got[1], want[1], `case ${i} count: ${JSON.stringify(buf.toString('latin1'))}`);
+  }
 });
