@@ -20,7 +20,6 @@ function countLines(buf: Buffer): [number, number] {
   let count = 0;
   let s = 0;
   let clean = 0;
-  let tie = false;
   for (;;) {
     if (max < 0) {
       // First line: nothing is known yet, so measure it directly.
@@ -37,26 +36,6 @@ function countLines(buf: Buffer): [number, number] {
       if (s >= n) break;
       continue;
     }
-    if (s >= n) break; // a final LF starts no line
-    if (tie) {
-      // The line just counted tied `max`, so lines here run at the maximum: a window probe would be
-      // paid for and thrown away. Measure this line directly instead, and stay here while it ties.
-      const j = buf.indexOf(LF, s);
-      const len = (j < 0 ? n : j) - s;
-      if (len > max) {
-        max = len;
-        count = 1;
-        tie = false;
-      } else if (len === max) {
-        count += 1;
-      } else {
-        tie = false;
-      }
-      if (j < 0) break;
-      s = j + 1;
-      clean = s;
-      continue;
-    }
     const e = s + max - 1;
     if (e >= n) {
       // At most `max` bytes are left; the last line can only tie when it is exactly `max` long.
@@ -65,8 +44,7 @@ function countLines(buf: Buffer): [number, number] {
     }
     // The last LF in [clean, e]: everything after it up to e is LF-free, so `clean` may jump to e+1.
     let p = buf.lastIndexOf(LF, e);
-    if (p < clean) p = -1;
-    if (p >= 0) {
+    if (p >= clean) {
       clean = e + 1;
       s = p + 1;
       continue;
@@ -79,11 +57,11 @@ function countLines(buf: Buffer): [number, number] {
       count = 1;
     } else {
       count += 1;
-      tie = true;
     }
     if (j < 0) break;
     s = j + 1;
     clean = s;
+    if (s === n) break;
   }
   return [max, count];
 }
